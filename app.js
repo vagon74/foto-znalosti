@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -67,7 +67,7 @@ async function handleRedirect() {
   if (saved.state !== p.get('state')) { toast('Přihlášení se nepovedlo (neplatný stav), zkuste to znovu.'); return; }
   await tokenRequest({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT_URI, code_verifier: saved.verifier });
   await loadUser();
-  syncKinds();
+  renderProfiles(); syncKinds();
 }
 
 let refreshing = null;
@@ -361,7 +361,7 @@ async function pump() {
           porizeno_do: taken[taken.length - 1] || null,
           nahrano: isoLocal(new Date()),          // jen doplňková informace
           strany: item.pages.map((p) => ({ soubor: p.name, porizeno: p.taken?.at || null, zdroj_data: p.taken?.src || null })),
-          od: localStorage.getItem('fz.userName') || '', // kdo poslal (rodina)
+          od: cfg.profiles?.[currentProfile()]?.label || localStorage.getItem('fz.userName') || '', // kdo poslal (rodina)
           zdroj: `Foto do znalostí ${VERSION} (iPhone)`,
         };
         await putFile(dest, `${item.base}.json`, new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }));
@@ -559,12 +559,45 @@ function bind() {
   });
 }
 
+/** Kdo aplikaci na tomto telefonu používá (Nastavení). Výchozí: vlastník účtu = Vláďa, jinak zatím nikdo. */
+function currentProfile() {
+  const p = localStorage.getItem('fz.profile');
+  if (p && cfg.profiles?.[p]) return p;
+  return isOwner() ? 'vlada' : null;
+}
+/** Kategorie dostupné pro profil; bez zvoleného profilu to, co mají společné členové rodiny. */
+function allowedKinds() {
+  const p = currentProfile();
+  if (p) return cfg.profiles[p].kinds;
+  return cfg.profiles ? [...new Set(Object.entries(cfg.profiles).filter(([k]) => k !== 'vlada').flatMap(([, v]) => v.kinds))] : null;
+}
+
+function renderProfiles() {
+  const box = $('profiles'); box.textContent = '';
+  const cur = currentProfile();
+  for (const [key, p] of Object.entries(cfg.profiles || {})) {
+    const lab = document.createElement('label'); lab.className = 'check';
+    const inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = key === cur;
+    inp.onchange = () => {
+      if (inp.checked) localStorage.setItem('fz.profile', key); else localStorage.removeItem('fz.profile');
+      renderProfiles(); syncKinds();
+    };
+    lab.append(inp, ` ${p.label}`);
+    box.append(lab);
+  }
+}
+
 function syncKinds() {
   const owner = isOwner();
-  if (!owner && $('kinds').querySelector(`[data-kind="${settings.kind}"][data-owner-only]`)) settings.kind = 'auto';
-  for (const b of $('kinds').querySelectorAll('[data-kind]')) {
+  const allowed = allowedKinds();
+  const usable = (b) => (!allowed || allowed.includes(b.dataset.kind)) && (owner || !b.hasAttribute('data-owner-only'));
+  const buttons = [...$('kinds').querySelectorAll('[data-kind]')];
+  if (!buttons.some((b) => b.dataset.kind === settings.kind && usable(b))) {
+    const first = buttons.find(usable); if (first) settings.kind = first.dataset.kind;
+  }
+  for (const b of buttons) {
     const on = b.dataset.kind === settings.kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
-    if (b.hasAttribute('data-owner-only')) b.hidden = !owner;
+    b.hidden = !usable(b);
   }
   // kam snímek půjde
   const target = owner ? cfg.targets?.[settings.kind] : null;
@@ -573,7 +606,7 @@ function syncKinds() {
 }
 
 (async function main() {
-  bind(); syncKinds();
+  bind(); renderProfiles(); syncKinds();
   if ('serviceWorker' in navigator) {
     const hadSw = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
@@ -584,7 +617,7 @@ function syncKinds() {
   }
   navigator.storage?.persist?.().catch(() => {});
   try { await handleRedirect(); } catch (e) { toast(`Přihlášení se nepovedlo: ${e.message}`); }
-  if (signedIn() && !DEMO && !localStorage.getItem('fz.driveId')) loadUser().then(syncKinds); // účty přihlášené před verzí 1.3
+  if (signedIn() && !DEMO && !localStorage.getItem('fz.driveId')) loadUser().then(() => { renderProfiles(); syncKinds(); }); // účty přihlášené před verzí 1.3
   await render();
   pump();
 })();
