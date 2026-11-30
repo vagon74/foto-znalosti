@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -141,8 +141,39 @@ async function familyFolder() {
   return found;
 }
 
+/* ---------------- složky podle typu ----------------
+ * Vlastník: znalostní typy → Znalosti/Inbox (s .json, zpracuje Claude), účtenka/auto → cfg.targets.
+ * Rodina: účtenky (cfg.familySharedKinds) → sdílená Inbox-rodina u vlastníka,
+ *         ostatní typy → vlastní OneDrive člena rodiny (jen obrázky).
+ * Každá složka jde v Nastavení přepsat. */
+const SHARED = '@sdilena';
+function customFolders() { try { return JSON.parse(localStorage.getItem('fz.folders')) || {}; } catch { return {}; } }
+function setCustomFolder(kind, path) {
+  const f = customFolders(); const p = (path || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (p) f[kind] = p; else delete f[kind];
+  localStorage.setItem('fz.folders', JSON.stringify(f));
+}
+const isSharedKind = (kind) => !isOwner() && (cfg.familySharedKinds || []).includes(kind);
+function defaultFolder(kind) {
+  if (isOwner()) return cfg.targets?.[kind] || cfg.inboxFolder;
+  return `${cfg.familyRoot || 'Fotky z aplikace'}/${cfg.kindFolders?.[kind] || kind}`;
+}
+function folderFor(kind) {
+  if (isSharedKind(kind)) return SHARED;
+  return customFolders()[kind] || defaultFolder(kind);
+}
+
 /** Kam poslat snímek: { path } v mém OneDrive, nebo { driveId, itemId } sdílené složky; meta = posílat i .json */
 async function destFor(item) {
+  if (item.v === 2) { // od verze 1.5 je cíl určený už při odeslání
+    if (!item.path) {
+      if (!DEMO && !localStorage.getItem('fz.driveId')) await loadUser();
+      if (!DEMO && !localStorage.getItem('fz.driveId')) throw Object.assign(new Error('nelze ověřit účet'), { network: true });
+      item.path = folderFor(item.kind);
+    }
+    if (item.path === SHARED) return { ...(await familyFolder()), meta: true };
+    return { path: item.path, meta: item.path === cfg.inboxFolder };
+  }
   if (DEMO) return { path: item.folder, meta: !cfg.targets?.[item.kind] };
   if (!localStorage.getItem('fz.driveId')) await loadUser();
   if (!localStorage.getItem('fz.driveId')) throw Object.assign(new Error('nelze ověřit účet'), { network: true });
@@ -277,12 +308,16 @@ async function enqueue(pages, kind, note) {
   const first = [...pages].sort((a, b) => Date.parse(a.taken.at) - Date.parse(b.taken.at))[0];
   const rnd = randomStr(3).replace(/[-_]/g, 'x').slice(0, 4);
   const when = stamp(new Date(first.taken.at));
-  // kategorie se složkou (účtenka, auto): čitelné jméno s poznámkou, protože se nezpracovává do znalostí
-  const base = cfg.targets?.[kind]
+  // cíl se určí hned (pozdější změna nastavení neovlivní, co už je ve frontě);
+  // neznámý účet (ještě se nenačetl) → určí se až při odesílání
+  const known = DEMO || !!localStorage.getItem('fz.driveId');
+  const path = known ? folderFor(kind) : null;
+  // co nejde do znalostní báze: čitelné jméno s poznámkou
+  const base = path !== cfg.inboxFolder && kind !== 'auto'
     ? `${when}_${kind}${noteSlug(note) ? '_' + noteSlug(note) : ''}_${rnd}`
     : `${when}_${rnd}${kind !== 'auto' ? '_' + kind : ''}`;
   const item = {
-    id: base, base, kind, note, createdAt: now.toISOString(), folder: settings.folder,
+    id: base, base, kind, note, createdAt: now.toISOString(), v: 2, path,
     pages: await Promise.all(pages.map(async (pg, i) => ({ bytes: await pg.blob.arrayBuffer(), type: pg.blob.type || 'image/jpeg', taken: pg.taken, name: `${base}${pages.length > 1 ? '-' + (i + 1) : ''}.${extOf(pg.blob)}`, done: false }))),
     metaDone: false, error: null,
   };
@@ -391,7 +426,7 @@ function addHistory(h) { localStorage.setItem('fz.history', JSON.stringify([h, .
 
 /* ---------------- UI ---------------- */
 
-const KIND_LABEL = { auto: 'snímek', dokument: 'dokument', vizitka: 'vizitka', cedule: 'cedule', tabule: 'tabule', uctenka: 'účtenka', spz: '7SH-7738' };
+const KIND_LABEL = { auto: 'snímek', dokument: 'dokument', vizitka: 'vizitka', cedule: 'cedule', tabule: 'cedule / tabule', uctenka: 'účtenka', spz: '7SH-7738' };
 let draft = []; // stránky před odesláním (jen v paměti)
 let draftUrls = [];
 
@@ -547,8 +582,6 @@ function bind() {
   };
   $('sizeSel').value = String(settings.size);
   $('sizeSel').onchange = (e) => { settings.size = Number(e.target.value); };
-  $('folderInp').value = settings.folder;
-  $('folderInp').onchange = (e) => { settings.folder = e.target.value || cfg.inboxFolder; e.target.value = settings.folder; };
   $('ver').textContent = VERSION;
   addEventListener('online', () => { render(); pump(); });
   addEventListener('offline', render);
@@ -600,9 +633,38 @@ function syncKinds() {
     b.hidden = !usable(b);
   }
   // kam snímek půjde
-  const target = owner ? cfg.targets?.[settings.kind] : null;
-  $('kindHint').textContent = !owner ? `→ sdílená složka ${cfg.familyFolder?.name || ''}` : target ? `→ ${target.replace(/\//g, ' › ')}` : '';
-  $('kindHint').hidden = !$('kindHint').textContent;
+  $('kindHint').textContent = `→ ${folderLabel(settings.kind)}`;
+  renderFolders();
+}
+
+function folderLabel(kind) {
+  const p = folderFor(kind);
+  if (p === SHARED) return `k Vláďovi (sdílená složka ${cfg.familyFolder?.name || ''})`;
+  if (p === cfg.inboxFolder && isOwner()) return 'znalostní báze (zpracuje Claude)';
+  return p.replace(/\//g, ' › ');
+}
+
+/** Nastavení: složka pro každý typ, který má tento uživatel k dispozici */
+function renderFolders() {
+  const box = $('folderList'); box.textContent = '';
+  const custom = customFolders();
+  for (const b of $('kinds').querySelectorAll('[data-kind]')) {
+    if (b.hidden) continue;
+    const kind = b.dataset.kind;
+    const row = document.createElement('label'); row.className = 'folder-row';
+    const name = document.createElement('span'); name.textContent = b.textContent;
+    row.append(name);
+    if (isSharedKind(kind)) {
+      const s = document.createElement('span'); s.className = 'muted small'; s.textContent = folderLabel(kind);
+      row.append(s);
+    } else {
+      const inp = document.createElement('input'); inp.type = 'text';
+      inp.placeholder = defaultFolder(kind); inp.value = custom[kind] || '';
+      inp.onchange = () => { setCustomFolder(kind, inp.value); inp.value = customFolders()[kind] || ''; syncKinds(); };
+      row.append(inp);
+    }
+    box.append(row);
+  }
 }
 
 (async function main() {

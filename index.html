@@ -38,8 +38,7 @@
     <button data-kind="auto" class="chip on">Automaticky</button>
     <button data-kind="dokument" class="chip">Dokument</button>
     <button data-kind="vizitka" class="chip">Vizitka</button>
-    <button data-kind="cedule" class="chip">Cedule</button>
-    <button data-kind="tabule" class="chip">Tabule / poznámky</button>
+    <button data-kind="tabule" class="chip">Cedule / tabule / poznámky</button>
     <button data-kind="uctenka" class="chip">Účtenka</button>
     <button data-kind="spz" class="chip" data-owner-only>7SH-7738</button>
     <p id="kindHint" class="muted small kind-hint" hidden></p>
@@ -86,9 +85,9 @@
           <option value="0">originál</option>
         </select>
       </label>
-      <label class="field">Složka v OneDrive
-        <input id="folderInp" type="text">
-      </label>
+      <div class="field">Složky v OneDrive pro jednotlivé typy (prázdné = výchozí)
+        <div id="folderList"></div>
+      </div>
       <button id="logoutBtn" class="secondary">Odhlásit</button>
       <p class="muted small">Verze <span id="ver"></span></p>
     </details>

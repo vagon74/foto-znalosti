@@ -14,10 +14,15 @@ window.FOTO_CONFIG = {
 
   // kdo fotí (Nastavení) → které typy dokumentů se nabízejí
   profiles: {
-    vlada: { label: 'Vláďa', kinds: ['auto', 'dokument', 'vizitka', 'cedule', 'tabule', 'uctenka', 'spz'] },
-    pavla: { label: 'Pavla', kinds: ['uctenka'] },
-    prokop: { label: 'Prokop', kinds: ['uctenka'] },
+    vlada: { label: 'Vláďa', kinds: ['auto', 'dokument', 'vizitka', 'tabule', 'uctenka', 'spz'] },
+    pavla: { label: 'Pavla', kinds: ['dokument', 'vizitka', 'tabule', 'uctenka'] },
+    prokop: { label: 'Prokop', kinds: ['dokument', 'vizitka', 'tabule', 'uctenka'] },
   },
+  // rodina: tyto typy jdou k vlastníkovi do sdílené Inbox-rodina, ostatní do vlastního OneDrive
+  familySharedKinds: ['uctenka', 'spz'],
+  // výchozí složky rodiny ve vlastním OneDrive (lze změnit v Nastavení): <familyRoot>/<složka typu>
+  familyRoot: 'Fotky z aplikace',
+  kindFolders: { auto: 'Ostatní', dokument: 'Dokumenty', vizitka: 'Vizitky', cedule: 'Cedule a poznámky', tabule: 'Cedule a poznámky', uctenka: 'Účtenky', spz: 'Auto' },
 
   // kategorie, které vlastník neposílá do znalostí, ale rovnou do složky (jen obrázky, bez .json)
   targets: {
