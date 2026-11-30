@@ -1,5 +1,5 @@
 // Cache jen pro vlastní soubory aplikace; přihlášení a Graph jdou vždy přímo na síť.
-const CACHE = 'suplik-1.6.1';
+const CACHE = 'suplik-1.6.2';
 const ASSETS = ['./', './index.html', './app.js', './app.css', './config.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
