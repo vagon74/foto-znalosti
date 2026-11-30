@@ -1,0 +1,28 @@
+# Šuplík – nastavení pro webhosting s Apache (např. WEDOS). GitHub Pages tento soubor ignoruje.
+
+# jen HTTPS (bez něj nefunguje přihlášení, fotoaparát ani service worker)
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# správné typy souborů
+AddType application/manifest+json .json
+AddType text/javascript .js
+AddDefaultCharset utf-8
+AddCharset utf-8 .js .css .html .json
+
+# nové verze se musí projevit hned: tyto soubory vždy ověřit na serveru
+<FilesMatch "^(index\.html|sw\.js|app\.js|app\.css|config\.js|manifest\.json)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+<FilesMatch "\.png$">
+  Header set Cache-Control "public, max-age=604800"
+</FilesMatch>
+
+# dokumentace a pomocné soubory nezveřejňovat
+<FilesMatch "\.(md|ps1)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 /\.git
+Options -Indexes

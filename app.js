@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.6.2';
+const VERSION = '1.7.0';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -119,6 +119,52 @@ async function loadUser() {
 
 /** Vlastník = Vladimír (nahrává do svého OneDrive). Kdokoli jiný = rodina (nahrává do sdílené složky). */
 const isOwner = () => DEMO || (localStorage.getItem('fz.driveId') || '').toLowerCase() === String(cfg.ownerDriveId || '').toLowerCase();
+
+/** Seznam povolených účtů (config.js › allowedDriveIds); prázdný = kdokoli. Neznámý účet (offline) se neblokuje. */
+function denied() {
+  const list = (cfg.allowedDriveIds || []).map((x) => String(x).toLowerCase());
+  const id = (localStorage.getItem('fz.driveId') || '').toLowerCase();
+  return !DEMO && signedIn() && !!list.length && !!id && !isOwner() && !list.includes(id);
+}
+
+/* ---------------- přesun na jiný server (config.js › movedTo, viz MIGRACE.md) ---------------- */
+
+// co se přenáší do nové kopie (nic tajného – žádné tokeny; ty se na nové adrese získají přihlášením)
+const TRANSFER_KEYS = ['fz.profile', 'fz.folders', 'fz.size', 'fz.kind', 'fz.notes', 'fz.history'];
+function movedTarget() {
+  if (!cfg.movedTo) return null;
+  try { const u = new URL(cfg.movedTo, location.href); return u.href.split('#')[0] === new URL('./', location.href).href ? null : u; } catch { return null; }
+}
+function transferLink(u) {
+  const data = {};
+  for (const k of TRANSFER_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; }
+  const json = new TextEncoder().encode(JSON.stringify(data));
+  return `${u.href.split('#')[0]}#prenos=${b64url(json)}`;
+}
+/** Nová kopie: převzít nastavení ze staré (odkaz #prenos=…) a odkaz z adresy smazat. */
+function importTransfer() {
+  const m = location.hash.match(/^#prenos=([\w-]+)/);
+  if (!m) return;
+  try {
+    const s = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), (c) => c.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    for (const k of TRANSFER_KEYS) if (typeof data[k] === 'string') localStorage.setItem(k, data[k]);
+    toast('Nastavení ze staré adresy převzato.');
+  } catch { /* poškozený odkaz – nevadí */ }
+  history.replaceState(null, '', location.pathname + location.search);
+}
+async function renderMoved() {
+  const u = movedTarget();
+  $('movedBox').hidden = !u;
+  if (!u) return;
+  $('movedUrl').textContent = u.host + u.pathname.replace(/\/$/, '');
+  const n = (await qAll().catch(() => [])).length + draft.length;
+  $('movedWait').hidden = !n;
+  $('movedWait').textContent = n ? `Nejdřív nechte odeslat ${n === 1 ? 'čekající snímek' : 'čekající snímky'} (${n}) – pak se tu objeví tlačítko pro přechod.` : '';
+  $('movedLink').hidden = !!n;
+  if (!n) $('movedLink').href = transferLink(u);
+}
 
 /** Sdílená složka Inbox-rodina pro členy rodiny: { driveId, itemId } */
 async function familyFolder() {
@@ -370,6 +416,7 @@ async function pageBlob(page) {
 
 let pumping = false, pumpGen = 0, pumpAt = 0, retryTimer = null;
 async function pump() {
+  if (denied()) return;
   // pojistka: běh, který visí přes 3 minuty (aplikace byla uspaná), se nahradí novým
   if (pumping && Date.now() - pumpAt < 180000) return;
   const gen = ++pumpGen;
@@ -440,7 +487,9 @@ function signedIn() { return DEMO || !!loadTokens(); }
 function showLoginIfNeeded() { render(); }
 
 async function render() {
-  const logged = signedIn();
+  renderMoved();
+  const blocked = denied();
+  const logged = signedIn() && !blocked;
   const reviewing = draft.length > 0;
   // bez přihlášení jen úvodní obrazovka s tlačítkem (jako MOPANI Backoffice)
   $('loginView').hidden = logged;
@@ -448,6 +497,10 @@ async function render() {
   $('appMain').hidden = !logged;
   $('configWarn').hidden = !!cfg.clientId;
   $('loginBtn').disabled = !cfg.clientId;
+  $('deniedBox').hidden = !blocked;
+  $('loginBtn').hidden = blocked;
+  $('loginLead').hidden = blocked;
+  if (blocked) { $('deniedId').textContent = localStorage.getItem('fz.driveId'); $('loginPending').hidden = true; return; }
   if (!logged) {
     const n = (await qAll().catch(() => [])).length;
     $('loginPending').hidden = !n;
@@ -556,6 +609,9 @@ function bind() {
   $('logoutBtn').onclick = () => {
     if (!confirm('Odhlásit? Neodeslané fotky zůstanou ve frontě.')) return;
     saveTokens(null); localStorage.removeItem('fz.userName'); render();
+  };
+  $('deniedLogout').onclick = () => {
+    saveTokens(null); for (const k of ['fz.userName', 'fz.driveId', 'fz.familyFolder']) localStorage.removeItem(k); render();
   };
   $('shootBtn').onclick = () => $('cameraInp').click();
   $('addPageBtn').onclick = () => $('cameraInp').click();
@@ -669,6 +725,7 @@ function renderFolders() {
 }
 
 (async function main() {
+  importTransfer();
   bind(); renderProfiles(); syncKinds();
   if ('serviceWorker' in navigator) {
     const hadSw = !!navigator.serviceWorker.controller;
@@ -680,7 +737,7 @@ function renderFolders() {
   }
   navigator.storage?.persist?.().catch(() => {});
   try { await handleRedirect(); } catch (e) { toast(`Přihlášení se nepovedlo: ${e.message}`); }
-  if (signedIn() && !DEMO && !localStorage.getItem('fz.driveId')) loadUser().then(() => { renderProfiles(); syncKinds(); }); // účty přihlášené před verzí 1.3
+  if (signedIn() && !DEMO && !localStorage.getItem('fz.driveId')) loadUser().then(() => { renderProfiles(); syncKinds(); render(); pump(); }); // účty přihlášené před verzí 1.3
   await render();
   pump();
 })();

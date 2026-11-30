@@ -24,6 +24,14 @@ window.FOTO_CONFIG = {
   familyRoot: 'Fotky z aplikace',
   kindFolders: { auto: 'Ostatní', dokument: 'Dokumenty', vizitka: 'Vizitky', cedule: 'Cedule a poznámky', tabule: 'Cedule a poznámky', uctenka: 'Účtenky', spz: 'Auto' },
 
+  // ---- přesun na jiný server (postup viz MIGRACE.md) ----
+  // nová adresa aplikace, např. 'https://suplik.mopani.cz/' – vyplnit JEN ve staré kopii (GitHub Pages);
+  // stará kopie pak uživatelům nabídne přechod a přenese jim nastavení
+  movedTo: '',
+  // kdo smí aplikaci používat: OneDrive drive id (zobrazí se na obrazovce „Přístup odepřen“);
+  // prázdné = kdokoli. Vlastník (ownerDriveId) smí vždy. Jen kosmetické – data chrání oprávnění v OneDrive.
+  allowedDriveIds: [],
+
   // kategorie, které vlastník neposílá do znalostí, ale rovnou do složky (jen obrázky, bez .json)
   targets: {
     uctenka: 'Dokumenty/_spotřebiče a učtenky/_K zařazení',

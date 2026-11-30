@@ -14,13 +14,25 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<!-- Aplikace se přestěhovala (config.js › movedTo) – zobrazí se jen ve staré kopii -->
+<div id="movedBox" class="moved" hidden>
+  <p><strong>Šuplík se přestěhoval</strong> na novou adresu <span id="movedUrl"></span>.</p>
+  <p id="movedWait" class="small" hidden></p>
+  <a id="movedLink" class="primary big" hidden>Přejít na novou adresu</a>
+  <p class="small">Tam se znovu přihlaste a přidejte si aplikaci na plochu (Sdílet → Přidat na plochu). Tuto starou ikonu pak smažte.</p>
+</div>
 <!-- Úvodní obrazovka – před přihlášením se nic jiného nezobrazuje -->
 <section id="loginView" class="splash" hidden>
   <div class="splash-card">
     <img src="icons/icon-192.png" alt="" class="splash-logo">
     <h1>Šuplík</h1>
-    <p class="lead">Přihlaste se účtem Microsoft.</p>
+    <p id="loginLead" class="lead">Přihlaste se účtem Microsoft.</p>
     <p id="loginPending" class="notice" hidden></p>
+    <div id="deniedBox" hidden>
+      <p class="warn">Tento účet nemá k aplikaci přístup.</p>
+      <p class="muted small">Pošlete Vláďovi tento kód: <code id="deniedId"></code></p>
+      <button id="deniedLogout" class="secondary">Přihlásit jiným účtem</button>
+    </div>
     <button id="loginBtn" class="primary big">Přihlásit se účtem Microsoft</button>
     <p id="configWarn" class="warn" hidden>V <code>config.js</code> chybí Client ID – viz README.md.</p>
   </div>

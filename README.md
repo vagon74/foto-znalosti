@@ -21,6 +21,8 @@ běží přímo v telefonu.
 5. Žádný client secret ani další oprávnění nejsou potřeba (`Files.ReadWrite` se odsouhlasí při prvním přihlášení).
 
 ### 2. GitHub Pages
+Přesun na jiný server (např. doménu MOPANI): viz [MIGRACE.md](MIGRACE.md).
+
 Repozitář `vagon74/foto-znalosti` (veřejný, Pages z větve `main`, kořen). Neobsahuje žádná tajemství.
 
 ### 3. iPhone
