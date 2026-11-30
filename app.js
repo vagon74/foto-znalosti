@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -67,6 +67,7 @@ async function handleRedirect() {
   if (saved.state !== p.get('state')) { toast('Přihlášení se nepovedlo (neplatný stav), zkuste to znovu.'); return; }
   await tokenRequest({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT_URI, code_verifier: saved.verifier });
   await loadUser();
+  syncKinds();
 }
 
 let refreshing = null;
@@ -106,13 +107,50 @@ async function graph(path, init = {}, retry = true) {
 
 async function loadUser() {
   try {
-    const res = await graph('/me/drive?$select=owner');
+    const res = await graph('/me/drive?$select=id,owner');
     if (res.ok) {
       const d = await res.json();
       const name = d.owner?.user?.displayName || d.owner?.user?.email || '';
       if (name) localStorage.setItem('fz.userName', name);
+      if (d.id) localStorage.setItem('fz.driveId', d.id);
     }
   } catch { /* offline – nevadí */ }
+}
+
+/** Vlastník = Vladimír (nahrává do svého OneDrive). Kdokoli jiný = rodina (nahrává do sdílené složky). */
+const isOwner = () => DEMO || (localStorage.getItem('fz.driveId') || '').toLowerCase() === String(cfg.ownerDriveId || '').toLowerCase();
+
+/** Sdílená složka Inbox-rodina pro členy rodiny: { driveId, itemId } */
+async function familyFolder() {
+  try { const c = JSON.parse(localStorage.getItem('fz.familyFolder')); if (c?.itemId) return c; } catch { /* */ }
+  const f = cfg.familyFolder || {};
+  let found = null;
+  if (f.driveId && f.itemId) {
+    const r = await graph(`/drives/${f.driveId}/items/${encodeURIComponent(f.itemId)}?$select=id,parentReference`);
+    if (r.ok) { const d = await r.json(); found = { driveId: d.parentReference?.driveId || f.driveId, itemId: d.id }; }
+  }
+  if (!found) { // záloha: najít podle jména mezi složkami „sdíleno se mnou“
+    const r = await graph('/me/drive/sharedWithMe');
+    if (r.ok) {
+      const hit = ((await r.json()).value || []).find((x) => x.remoteItem?.folder && (x.remoteItem.name || x.name) === f.name);
+      if (hit) found = { driveId: hit.remoteItem.parentReference.driveId, itemId: hit.remoteItem.id };
+    }
+  }
+  if (!found) throw Object.assign(new Error(`sdílená složka ${f.name || ''} nenalezena – požádejte o její sdílení`), { status: 404 });
+  localStorage.setItem('fz.familyFolder', JSON.stringify(found));
+  return found;
+}
+
+/** Kam poslat snímek: { path } v mém OneDrive, nebo { driveId, itemId } sdílené složky; meta = posílat i .json */
+async function destFor(item) {
+  if (DEMO) return { path: item.folder, meta: !cfg.targets?.[item.kind] };
+  if (!localStorage.getItem('fz.driveId')) await loadUser();
+  if (!localStorage.getItem('fz.driveId')) throw Object.assign(new Error('nelze ověřit účet'), { network: true });
+  if (isOwner()) {
+    const target = cfg.targets?.[item.kind];
+    return target ? { path: target, meta: false } : { path: item.folder, meta: true };
+  }
+  return { ...(await familyFolder()), meta: true };
 }
 
 /* ---------------- obrázky ---------------- */
@@ -230,11 +268,19 @@ function stamp(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** poznámka do jména souboru: bez znaků, které OneDrive nedovolí, max. 40 znaků */
+const noteSlug = (n) => (n || '').replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, ' ').trim().replace(/\s+/g, '-').slice(0, 40).replace(/[-.]+$/, '');
+
 /** pages: [{ blob, taken: { at, src } }] – jméno souboru se odvozuje z data pořízení první strany */
 async function enqueue(pages, kind, note) {
   const now = new Date();
   const first = [...pages].sort((a, b) => Date.parse(a.taken.at) - Date.parse(b.taken.at))[0];
-  const base = `${stamp(new Date(first.taken.at))}_${randomStr(3).replace(/[-_]/g, 'x').slice(0, 4)}${kind !== 'auto' ? '_' + kind : ''}`;
+  const rnd = randomStr(3).replace(/[-_]/g, 'x').slice(0, 4);
+  const when = stamp(new Date(first.taken.at));
+  // kategorie se složkou (účtenka, auto): čitelné jméno s poznámkou, protože se nezpracovává do znalostí
+  const base = cfg.targets?.[kind]
+    ? `${when}_${kind}${noteSlug(note) ? '_' + noteSlug(note) : ''}_${rnd}`
+    : `${when}_${rnd}${kind !== 'auto' ? '_' + kind : ''}`;
   const item = {
     id: base, base, kind, note, createdAt: now.toISOString(), folder: settings.folder,
     pages: await Promise.all(pages.map(async (pg, i) => ({ bytes: await pg.blob.arrayBuffer(), type: pg.blob.type || 'image/jpeg', taken: pg.taken, name: `${base}${pages.length > 1 ? '-' + (i + 1) : ''}.${extOf(pg.blob)}`, done: false }))),
@@ -248,9 +294,12 @@ async function enqueue(pages, kind, note) {
 
 const encPath = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 
-async function putFile(folder, name, blob) {
+/** dest = { path } (můj OneDrive) nebo { driveId, itemId } (sdílená složka) */
+async function putFile(dest, name, blob) {
   if (DEMO) { await new Promise((r) => setTimeout(r, 700)); return; }
-  const item = `/me/drive/root:/${encPath(folder + '/' + name)}:`;
+  const item = dest.itemId
+    ? `/drives/${dest.driveId}/items/${encodeURIComponent(dest.itemId)}:/${encodeURIComponent(name)}:`
+    : `/me/drive/root:/${encPath(dest.path + '/' + name)}:`;
   if (blob.size <= SIMPLE_LIMIT) {
     const res = await graph(`${item}/content`, { method: 'PUT', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob });
     if (!res.ok) throw await graphError(res);
@@ -294,15 +343,17 @@ async function pump() {
     for (const item of (await qAll()).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
       if (gen !== pumpGen) return;
       try {
+        const dest = await destFor(item);
         for (const page of item.pages) {
           if (page.done) continue;
-          await putFile(item.folder, page.name, await pageBlob(page));
+          await putFile(dest, page.name, await pageBlob(page));
           if (gen !== pumpGen) return;
           page.done = true; page.blob = null; page.bytes = null; // hotovou stranu hned smazat z telefonu
           item.error = null; pumpAt = Date.now();
           await qPut(item); render();
         }
         // metadata až nakonec – na PC znamenají „snímek je kompletní, zpracuj ho“
+        if (dest.meta) {
         const taken = item.pages.map((p) => p.taken?.at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b));
         const meta = {
           id: item.base, typ: item.kind, poznamka: item.note || '',
@@ -310,13 +361,16 @@ async function pump() {
           porizeno_do: taken[taken.length - 1] || null,
           nahrano: isoLocal(new Date()),          // jen doplňková informace
           strany: item.pages.map((p) => ({ soubor: p.name, porizeno: p.taken?.at || null, zdroj_data: p.taken?.src || null })),
+          od: localStorage.getItem('fz.userName') || '', // kdo poslal (rodina)
           zdroj: `Foto do znalostí ${VERSION} (iPhone)`,
         };
-        await putFile(item.folder, `${item.base}.json`, new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }));
+        await putFile(dest, `${item.base}.json`, new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }));
+        }
         await qDel(item.id);
         addHistory({ base: item.base, kind: item.kind, note: item.note, pages: item.pages.length, at: new Date().toISOString() });
       } catch (e) {
         if (gen !== pumpGen) return;
+        if (e.status === 404) localStorage.removeItem('fz.familyFolder'); // sdílená složka se mohla změnit
         item.error = e.needLogin ? 'čeká na přihlášení' : (navigator.onLine ? e.message : 'čeká na signál');
         await qPut(item).catch(() => {});
         if (e.needLogin) { showLoginIfNeeded(); break; }
@@ -337,7 +391,7 @@ function addHistory(h) { localStorage.setItem('fz.history', JSON.stringify([h, .
 
 /* ---------------- UI ---------------- */
 
-const KIND_LABEL = { auto: 'snímek', dokument: 'dokument', vizitka: 'vizitka', cedule: 'cedule', tabule: 'tabule' };
+const KIND_LABEL = { auto: 'snímek', dokument: 'dokument', vizitka: 'vizitka', cedule: 'cedule', tabule: 'tabule', uctenka: 'účtenka', spz: '7SH-7738' };
 let draft = []; // stránky před odesláním (jen v paměti)
 let draftUrls = [];
 
@@ -506,9 +560,16 @@ function bind() {
 }
 
 function syncKinds() {
+  const owner = isOwner();
+  if (!owner && $('kinds').querySelector(`[data-kind="${settings.kind}"][data-owner-only]`)) settings.kind = 'auto';
   for (const b of $('kinds').querySelectorAll('[data-kind]')) {
     const on = b.dataset.kind === settings.kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+    if (b.hasAttribute('data-owner-only')) b.hidden = !owner;
   }
+  // kam snímek půjde
+  const target = owner ? cfg.targets?.[settings.kind] : null;
+  $('kindHint').textContent = !owner ? `→ sdílená složka ${cfg.familyFolder?.name || ''}` : target ? `→ ${target.replace(/\//g, ' › ')}` : '';
+  $('kindHint').hidden = !$('kindHint').textContent;
 }
 
 (async function main() {
@@ -523,6 +584,7 @@ function syncKinds() {
   }
   navigator.storage?.persist?.().catch(() => {});
   try { await handleRedirect(); } catch (e) { toast(`Přihlášení se nepovedlo: ${e.message}`); }
+  if (signedIn() && !DEMO && !localStorage.getItem('fz.driveId')) loadUser().then(syncKinds); // účty přihlášené před verzí 1.3
   await render();
   pump();
 })();
