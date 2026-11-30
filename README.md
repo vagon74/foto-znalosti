@@ -1,4 +1,4 @@
-# Foto do znalostí
+# Šuplík (dříve Foto do znalostí)
 
 PWA pro iPhone: vyfotí dokument, vizitku, ceduli nebo tabuli a odešle ji přímo do OneDrive
 (`Znalosti/Inbox`). Do Fotek iPhonu se nic neukládá. Fotka čeká jen v úložišti aplikace,

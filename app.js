@@ -1,11 +1,11 @@
-/* Foto do znalostí – vyfotí snímek a odešle ho do OneDrive (Microsoft Graph).
+/* Šuplík (dříve Foto do znalostí) – vyfotí snímek a odešle ho do OneDrive (Microsoft Graph).
  * Fotka se nikdy neukládá do Fotek iPhonu: pořizuje se přes <input capture>,
  * do odeslání čeká jen v úložišti aplikace (IndexedDB) a po potvrzení se smaže.
  * Převzato z MOPANI Backoffice: zmenšení přes canvas (lib/image.ts),
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.5.2';
+const VERSION = '1.6.0';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -397,7 +397,7 @@ async function pump() {
           nahrano: isoLocal(new Date()),          // jen doplňková informace
           strany: item.pages.map((p) => ({ soubor: p.name, porizeno: p.taken?.at || null, zdroj_data: p.taken?.src || null })),
           od: cfg.profiles?.[currentProfile()]?.label || localStorage.getItem('fz.userName') || '', // kdo poslal (rodina)
-          zdroj: `Foto do znalostí ${VERSION} (iPhone)`,
+          zdroj: `Šuplík ${VERSION} (iPhone)`,
         };
         await putFile(dest, `${item.base}.json`, new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }));
         }
