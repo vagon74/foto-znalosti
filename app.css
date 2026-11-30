@@ -69,7 +69,3 @@ code { font-size: 13px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
 .folder-row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-top: 8px; color: var(--text); font-size: 14px; }
 .folder-row input { margin-top: 0 !important; padding: 8px 10px !important; font-size: 14px !important; }
-.kind-group { flex-basis: 100%; display: flex; align-items: center; gap: 10px; margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.kind-group-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.chip.chip-car { border-color: var(--warn); color: var(--warn); }
-.chip.chip-car.on { background: var(--warn); color: var(--accent-ink); border-color: var(--warn); }
