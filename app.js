@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -633,7 +633,9 @@ function syncKinds() {
     b.hidden = !usable(b);
   }
   // kam snímek půjde
+  $('carGroup').hidden = !buttons.some((x) => x.dataset.kind === 'spz' && !x.hidden);
   $('kindHint').textContent = `→ ${folderLabel(settings.kind)}`;
+  $('kindHint').hidden = false;
   renderFolders();
 }
 

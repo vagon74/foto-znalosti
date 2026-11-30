@@ -19,7 +19,7 @@ window.FOTO_CONFIG = {
     prokop: { label: 'Prokop', kinds: ['dokument', 'vizitka', 'tabule', 'uctenka'] },
   },
   // rodina: tyto typy jdou k vlastníkovi do sdílené Inbox-rodina, ostatní do vlastního OneDrive
-  familySharedKinds: ['uctenka', 'spz'],
+  familySharedKinds: ['uctenka'],
   // výchozí složky rodiny ve vlastním OneDrive (lze změnit v Nastavení): <familyRoot>/<složka typu>
   familyRoot: 'Fotky z aplikace',
   kindFolders: { auto: 'Ostatní', dokument: 'Dokumenty', vizitka: 'Vizitky', cedule: 'Cedule a poznámky', tabule: 'Cedule a poznámky', uctenka: 'Účtenky', spz: 'Auto' },
