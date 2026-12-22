@@ -30,7 +30,10 @@ window.FOTO_CONFIG = {
   movedTo: '',
   // kdo smí aplikaci používat: OneDrive drive id (zobrazí se na obrazovce „Přístup odepřen“);
   // prázdné = kdokoli. Vlastník (ownerDriveId) smí vždy. Jen kosmetické – data chrání oprávnění v OneDrive.
-  allowedDriveIds: [],
+  allowedDriveIds: [
+    'f15c947306ea5396', // Vláďa (díky neprázdnému seznamu je omezení zapnuté)
+    // sem doplnit kódy: Pavla, Prokop
+  ],
 
   // kategorie, které vlastník neposílá do znalostí, ale rovnou do složky (jen obrázky, bez .json)
   targets: {

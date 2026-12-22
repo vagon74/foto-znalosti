@@ -2,9 +2,14 @@
 
 # jen HTTPS (bez něj nefunguje přihlášení, fotoaparát ani service worker)
 RewriteEngine On
+# WEDOS: subdoména je uvnitř složka /subdom/<jméno>/ – když se objeví v adrese, vrátit do kořene
+# (na jiné adrese než v Entra by Microsoft přihlášení odmítl)
+RewriteCond %{THE_REQUEST} \s/subdom/[^/\s]+/([^\s?]*)
+RewriteRule ^ https://%{HTTP_HOST}/%1 [L,R=302]
+# $1 = cesta uvnitř této složky; REQUEST_URI by na WEDOSu obsahovalo i /subdom/<jméno>/
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https
-RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [L,R=301]
 
 # správné typy souborů
 AddType application/manifest+json .json
