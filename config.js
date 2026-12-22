@@ -32,7 +32,7 @@ window.FOTO_CONFIG = {
   // prázdné = kdokoli. Vlastník (ownerDriveId) smí vždy. Jen kosmetické – data chrání oprávnění v OneDrive.
   allowedDriveIds: [
     'f15c947306ea5396', // Vláďa (díky neprázdnému seznamu je omezení zapnuté)
-    '211d592fa6688a08', // Prokop
+    '89ffee68a6b0165f', // Prokop
     // sem doplnit kód: Pavla
   ],
 
