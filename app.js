@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.7.1';
+const VERSION = '1.7.2';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -161,9 +161,13 @@ async function renderMoved() {
   $('movedUrl').textContent = u.host + u.pathname.replace(/\/$/, '');
   const n = (await qAll().catch(() => [])).length + draft.length;
   $('movedWait').hidden = !n;
-  $('movedWait').textContent = n ? `Nejdřív nechte odeslat ${n === 1 ? 'čekající snímek' : 'čekající snímky'} (${n}) – pak se tu objeví tlačítko pro přechod.` : '';
-  $('movedLink').hidden = !!n;
-  if (!n) $('movedLink').href = transferLink(u);
+  // kdo tu odeslat nemůže (nepřihlášený, bez přístupu), nesmí uvíznout – na novou adresu ho pustit, jen upozornit
+  const canSend = signedIn() && !denied();
+  $('movedWait').textContent = !n ? ''
+    : canSend ? `Nejdřív nechte odeslat ${n === 1 ? 'čekající snímek' : 'čekající snímky'} (${n}) – pak se tu objeví tlačítko pro přechod.`
+      : `Pozor: v této staré aplikaci čekají neodeslané snímky (${n}). Na novou adresu se nepřenesou – starou ikonu zatím nemažte.`;
+  $('movedLink').hidden = !!n && canSend;
+  $('movedLink').href = transferLink(u);
 }
 
 /** Sdílená složka Inbox-rodina pro členy rodiny: { driveId, itemId } */
@@ -504,6 +508,9 @@ async function render() {
   if (!logged) {
     const n = (await qAll().catch(() => [])).length;
     $('loginPending').hidden = !n;
+    // po přestěhování se tu nemá kdo přihlašovat – leda kvůli odeslání zbylých snímků
+    const moved = !!movedTarget() && !n;
+    $('loginBtn').hidden = moved; $('loginLead').hidden = moved;
     $('loginPending').textContent = `V telefonu čeká ${n} ${n === 1 ? 'neodeslaný snímek' : n < 5 ? 'neodeslané snímky' : 'neodeslaných snímků'}. Po přihlášení se odešlou.`;
     return;
   }

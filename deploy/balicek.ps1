@@ -12,11 +12,6 @@ $files = 'index.html', 'app.js', 'app.css', 'config.js', 'sw.js', 'manifest.json
 foreach ($f in $files) { Copy-Item (Join-Path $root $f) $out }
 Copy-Item (Join-Path $root 'icons\*.png') (Join-Path $out 'icons')
 
-# kontrola: nová kopie nesmí mít vyplněné movedTo (to patří jen do staré kopie)
-if (Select-String -Path (Join-Path $out 'config.js') -Pattern "movedTo:\s*'[^']+'" -Quiet) {
-  Write-Warning "config.js má vyplněné movedTo – v nové kopii ho vymažte, jinak bude uživatele posílat pryč."
-}
-
 $zip = "$out.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 # ZIP ručně: Compress-Archive ve Windows PowerShell píše cesty se zpětným lomítkem a vynechává .htaccess

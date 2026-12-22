@@ -57,7 +57,7 @@ V Safari na iPhonu otevřete novou adresu a ověřte:
 
 ### 5. Převedení uživatelů
 
-Ve **staré** kopii (repo `vagon74/foto-znalosti`) nastavte v `config.js` řádek `movedTo: 'https://suplik.mopani.cz/'` a nasaďte ji. Stará aplikace pak všem ukáže zelený pruh „Šuplík se přestěhoval“:
+V `config.js` je `movedTo: 'https://suplik.mopani.cz/'` (zapnuto od verze 1.7.2; na nové adrese se nic nezobrazí, soubor je proto všude stejný). Stará aplikace pak všem ukáže zelený pruh „Šuplík se přestěhoval“:
 
 - Dokud v telefonu čekají neodeslané fotky, pruh uživatele nechá počkat. Stará kopie je dál normálně odešle.
 - Potom nabídne tlačítko **Přejít na novou adresu**. To přenese nastavení: kdo fotí, složky, velikost fotky, poslední poznámky a historii.
