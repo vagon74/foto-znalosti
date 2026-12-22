@@ -92,3 +92,10 @@ Kód je OneDrive drive id účtu. Vlastníka (`f15c947306ea5396`) do seznamu ps�
 3. Nahrajte balíček na nový server.
 
 Telefony si novou verzi stáhnou samy při příštím otevření.
+
+## Rodina: napojení na sdílenou složku Inbox-rodina (od verze 1.7.4)
+
+1. Vlastník na onedrive.live.com u složky `Znalosti/Inbox-rodina` zvolí **Sdílet**, zadá e-mail účtu Microsoft dotyčného, oprávnění **Může upravovat**, a zkopíruje odkaz.
+2. Dotyčný odkaz vloží v aplikaci: Nastavení › **Odkaz na sdílení**. Aplikace ho hned vyzkouší a odešle čekající účtenky.
+
+Odkaz zůstává jen v telefonu, do veřejného repozitáře nepatří. Dřívější hledání přes „Sdíleno se mnou“ Microsoft k 11/2026 ukončil.

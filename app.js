@@ -5,7 +5,7 @@
  * upload do 4 MB / po částech (storage/docStore.ts), offline fronta. */
 'use strict';
 
-const VERSION = '1.7.3';
+const VERSION = '1.7.4';
 const cfg = window.FOTO_CONFIG || {};
 const DEMO = new URLSearchParams(location.search).has('demo'); // náhled bez přihlášení, upload se jen simuluje
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -170,23 +170,49 @@ async function renderMoved() {
   $('movedLink').href = transferLink(u);
 }
 
-/** Sdílená složka Inbox-rodina pro členy rodiny: { driveId, itemId } */
+/** Odkaz na sdílenou složku vložený v Nastavení (jen v tomto telefonu – do veřejného repozitáře nepatří) */
+const familyLink = () => localStorage.getItem('fz.familyLink') || '';
+/** Uloží odkaz; vrací false, když text odkaz na OneDrive neobsahuje. Prázdný text odkaz smaže. */
+function setFamilyLink(text) {
+  const t = text.trim();
+  localStorage.removeItem('fz.familyFolder');
+  if (!t) { localStorage.removeItem('fz.familyLink'); return true; }
+  const url = t.match(/https:\/\/(?:1drv\.ms|onedrive\.live\.com)\/\S+/i)?.[0];
+  if (!url) return false;
+  localStorage.setItem('fz.familyLink', url);
+  return true;
+}
+
+/** Sdílená složka Inbox-rodina pro členy rodiny: { driveId, itemId }. Zkouší postupně:
+ *  odkaz na sdílení → známé ID → zástupce ve vlastním OneDrivu → „sdíleno se mnou“ (Microsoft ruší 11/2026). */
 async function familyFolder() {
   try { const c = JSON.parse(localStorage.getItem('fz.familyFolder')); if (c?.itemId) return c; } catch { /* */ }
   const f = cfg.familyFolder || {};
+  const tried = []; // kódy odpovědí do chybové hlášky, ať jde poznat příčina
+  const ask = async (label, path, headers) => {
+    const r = await graph(path, headers ? { headers } : {});
+    if (r.ok) { tried.push(`${label} –`); return r.json(); }
+    if (r.status === 429 || r.status >= 500) throw await graphError(r); // výpadek není „nenalezeno“
+    tried.push(`${label} ${r.status}`);
+    return null;
+  };
+  const own = (d) => (d?.id && d.folder ? { driveId: d.parentReference?.driveId || f.driveId, itemId: d.id } : null);
+  const remote = (x) => (x?.remoteItem?.folder && x.remoteItem.parentReference?.driveId
+    ? { driveId: x.remoteItem.parentReference.driveId, itemId: x.remoteItem.id } : null);
+  const byName = (d) => remote((d?.value || []).find((x) => remote(x) && (x.name === f.name || x.remoteItem.name === f.name)));
+
   let found = null;
-  if (f.driveId && f.itemId) {
-    const r = await graph(`/drives/${f.driveId}/items/${encodeURIComponent(f.itemId)}?$select=id,parentReference`);
-    if (r.ok) { const d = await r.json(); found = { driveId: d.parentReference?.driveId || f.driveId, itemId: d.id }; }
+  if (familyLink()) { // redeemSharingLink = totéž, jako když člověk odkaz otevře a sdílení přijme
+    const d = await ask('odkaz', `/shares/u!${b64url(new TextEncoder().encode(familyLink()))}/driveItem?$select=id,folder,parentReference,remoteItem`, { Prefer: 'redeemSharingLink' });
+    found = remote(d) || own(d);
   }
-  if (!found) { // záloha: najít podle jména mezi složkami „sdíleno se mnou“
-    const r = await graph('/me/drive/sharedWithMe');
-    if (r.ok) {
-      const hit = ((await r.json()).value || []).find((x) => x.remoteItem?.folder && (x.remoteItem.name || x.name) === f.name);
-      if (hit) found = { driveId: hit.remoteItem.parentReference.driveId, itemId: hit.remoteItem.id };
-    }
+  if (!found && f.driveId && f.itemId) found = own(await ask('ID', `/drives/${f.driveId}/items/${encodeURIComponent(f.itemId)}?$select=id,folder,parentReference`));
+  if (!found) found = byName(await ask('zástupce', '/me/drive/root/children?$top=500'));
+  if (!found) found = byName(await ask('sdílené', '/me/drive/sharedWithMe'));
+  if (!found) {
+    const hint = familyLink() ? 'odkaz v Nastavení nefunguje pro tento účet' : 'vložte v Nastavení odkaz na sdílení od Vládi';
+    throw Object.assign(new Error(`Složka ${f.name || ''} nenalezena – ${hint}. (${tried.join(', ')})`), { status: 404 });
   }
-  if (!found) throw Object.assign(new Error(`sdílená složka ${f.name || ''} nenalezena – požádejte o její sdílení`), { status: 404 });
   localStorage.setItem('fz.familyFolder', JSON.stringify(found));
   return found;
 }
@@ -456,7 +482,7 @@ async function pump() {
         addHistory({ base: item.base, kind: item.kind, note: item.note, pages: item.pages.length, at: new Date().toISOString() });
       } catch (e) {
         if (gen !== pumpGen) return;
-        if (e.status === 404) localStorage.removeItem('fz.familyFolder'); // sdílená složka se mohla změnit
+        if (e.status === 404 || e.status === 403) localStorage.removeItem('fz.familyFolder'); // sdílená složka se mohla změnit
         item.error = e.needLogin ? 'čeká na přihlášení' : (navigator.onLine ? e.message : 'čeká na signál');
         await qPut(item).catch(() => {});
         if (e.needLogin) { showLoginIfNeeded(); break; }
@@ -708,6 +734,23 @@ function folderLabel(kind) {
   return p.replace(/\//g, ' › ');
 }
 
+/** Nastavení (rodina): odkaz na sdílenou složku. Po vložení se hned vyzkouší a odešle se fronta. */
+function familyLinkRow() {
+  const row = document.createElement('label'); row.className = 'folder-row';
+  const name = document.createElement('span'); name.textContent = 'Odkaz na sdílení';
+  const inp = document.createElement('input'); inp.type = 'url'; inp.id = 'familyLinkInp';
+  inp.placeholder = 'https://1drv.ms/…'; inp.value = familyLink(); inp.autocapitalize = 'off'; inp.autocomplete = 'off';
+  inp.onchange = async () => {
+    if (!setFamilyLink(inp.value)) { toast('To není odkaz na OneDrive (https://1drv.ms/…).', 6000); return; }
+    inp.value = familyLink();
+    if (!inp.value) return;
+    try { await familyFolder(); toast('Sdílená složka nalezena ✓', 6000); pumping = false; pumpGen++; pump(); }
+    catch (e) { toast(e.message, 10000); }
+  };
+  row.append(name, inp);
+  return row;
+}
+
 /** Nastavení: složka pro každý typ, který má tento uživatel k dispozici */
 function renderFolders() {
   const box = $('folderList'); box.textContent = '';
@@ -720,7 +763,9 @@ function renderFolders() {
     row.append(name);
     if (isSharedKind(kind)) {
       const s = document.createElement('span'); s.className = 'muted small'; s.textContent = folderLabel(kind);
-      row.append(s);
+      row.append(s); box.append(row);
+      box.append(familyLinkRow());
+      continue;
     } else {
       const inp = document.createElement('input'); inp.type = 'text';
       inp.placeholder = defaultFolder(kind); inp.value = custom[kind] || '';

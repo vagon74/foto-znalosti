@@ -46,6 +46,9 @@ button:active { opacity: .7; }
 .list li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; font-size: 14px; }
 .list li .st { white-space: nowrap; }
+.list li > span { min-width: 0; overflow-wrap: anywhere; }
+.list li .st:not(.err) { flex: none; }
+.list li .st.err { white-space: normal; } /* dlouhá chyba nesmí roztáhnout stránku */
 .list li .st.ok { color: var(--ok); } .list li .st.err { color: var(--err); } .list li .st.wait { color: var(--warn); }
 .list li.empty { color: var(--muted); justify-content: center; }
 details { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
